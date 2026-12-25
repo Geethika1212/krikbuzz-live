@@ -96,15 +96,36 @@ Copy `.env.example` to `.env`:
 ```powershell
 Copy-Item .env.example .env
 ```
-Edit `.env` and fill in:
-- `DATABASE_URL` — e.g. `postgres://postgres:YOUR_PASSWORD@localhost:5432/krikbuzz_live`
-- `JWT_SECRET` — any strong random string (32+ chars)
-- `GEMINI_API_KEY` — optional for local testing, required for live AI commentary / Ask the Match / AI moderation
+All variables documented in [`.env.example`](.env.example):
 
-#### How to get a Gemini API Key
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `DATABASE_URL` | **Yes** | — | PostgreSQL connection string (Neon `postgresql://...?sslmode=require`, local Postgres, or Render DB). |
+| `DATABASE_SSL` | Optional | Auto-detect | Leave blank to auto-detect (`true` for `*.neon.tech` and `sslmode=require`, `false` for `localhost`). |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | Optional | Auto-detect | Leave blank (verifies TLS certs for Neon); set `false` only for self-signed cloud DB certs. |
+| `JWT_SECRET` | **Yes (prod)** | Ephemeral in dev | Strong random secret (32+ chars) for signing JWT tokens. |
+| `JWT_EXPIRES_IN` | Optional | `7d` | JWT expiration window. |
+| `PORT` | Optional | `3000` | HTTP server port (set automatically by Render). |
+| `NODE_ENV` | Optional | `development` | Set to `production` on Render. |
+| `CORS_ORIGIN` | Optional | Same-origin | Comma-separated allowed origins. |
+| `DEMO_MATCH_ID` | Optional | `demo` | Match ID for the auto-running simulated demo match. |
+| `SIMULATOR_ENABLED` | Optional | `true` | Auto-start the ball simulator on boot. |
+| `SIMULATOR_INTERVAL_MS` | Optional | `2000` | Milliseconds between simulated deliveries (2000ms safely beats the 3000ms requirement). |
+| `DEMO_OVERS_PER_INNINGS` | Optional | `5` | Overs per innings per demo match cycle. |
+| `GEMINI_API_KEY` | Optional | Blank | Server-side key for Gemini commentary, Ask the Match, and AI chat moderation. App runs cleanly without it. |
+| `GEMINI_MODEL` | Optional | `gemini-4-hydrogen` | Configurable Gemini model ID. |
+| `AI_BALL_COMMENTARY_ENABLED` | Optional | `true` | Enables background per-ball AI commentary when `GEMINI_API_KEY` is set. |
+| `AI_COMMENTARY_EVERY_N_BALLS` | Optional | `3` | Frequency cap for routine AI ball commentary to save API quota (wickets/boundaries also trigger). |
+| `AI_REQUEST_TIMEOUT_MS` | Optional | `12000` | Hard timeout (ms) for Gemini requests. |
+| `SEED_DEMO_USER` | Optional | `false` | Set `true` (with the three `DEMO_USER_*` variables below) to pre-seed a demo account on startup. |
+| `DEMO_USER_EMAIL` | Optional | `fan@example.com` | Email used only when `SEED_DEMO_USER=true`. |
+| `DEMO_USER_USERNAME` | Optional | `demo_fan` | Username used only when `SEED_DEMO_USER=true`. |
+| `DEMO_USER_PASSWORD` | Optional | Blank | Password used only when `SEED_DEMO_USER=true`. Never commit real passwords. |
+
+#### How to get a Gemini API Key (Optional)
 1. Visit Google AI Studio: https://aistudio.google.com/apikey
 2. Sign in with your Google account and click **Create API key**.
-3. Paste the key into `.env` as `GEMINI_API_KEY=your_key_here` (never commit `.env` to Git!).
+3. Paste the key into `.env` (local) or Render → **Environment** as `GEMINI_API_KEY` (never commit `.env` to Git!).
 4. Configurable model via `GEMINI_MODEL` (defaults to `gemini-4-hydrogen`).
 
 ### 3. Install & Start
@@ -120,22 +141,31 @@ The server automatically:
 
 ---
 
-## Optional Test Login Configuration
+## Test Login Instructions
 
-No passwords are hardcoded or committed in source code. To enable a pre-seeded demo account for judges, set these environment variables on your server:
-```env
-SEED_DEMO_USER=true
-DEMO_USER_EMAIL=fan@example.com
-DEMO_USER_USERNAME=demo_fan
-DEMO_USER_PASSWORD=your-chosen-strong-password
-```
-Or simply register a fresh account in 10 seconds directly inside the **Account → Register** tab!
+**No default demo login credentials are pre-configured or committed in this repository.**
+
+- **Guest Viewing Mode:** Judges can open the live match (`demo`), scoreboard, ball-by-ball commentary, prediction stats, leaderboard, and fan chat history immediately **without logging in**.
+- **To Test Authenticated Features (Predictions, Fan Chat Posting, Profile):**
+  1. Open the app and click **Sign In** (top right) → **Register** tab.
+  2. Enter any username (3–24 letters/numbers/underscores), email, and password (6+ characters).
+  3. Click **Create Account** — you are signed in immediately and can submit predictions and post moderated chat messages.
+- **Optional Pre-Seeded Judge Account:** If you want a pre-seeded account on a deployed server, set these environment variables in `.env` or Render (never commit real passwords):
+  ```env
+  SEED_DEMO_USER=true
+  DEMO_USER_EMAIL=fan@example.com
+  DEMO_USER_USERNAME=demo_fan
+  DEMO_USER_PASSWORD=your-chosen-strong-password
+  ```
 
 ---
 
 ## REST API Reference
 
-> **Competition Compliance Note:** No external competition specification file was present in the workspace. All endpoint names, schemas, and Socket.IO event names below are cleanly structured REST/WebSocket conventions. If your full competition brief mandates specific path or tool names, update the route/event mappings in `src/routes/` and `src/sockets/socketHandler.js` to match exactly.
+> **Competition Compliance Note (Needs Verification Against Official Brief):** No official India AI Open Round 2 specification file was present in this workspace. All REST paths, JSON schemas, Socket.IO event names, and internal function names below were designed using clean conventions and **must be verified against the official competition brief** before final submission:
+> - **REST paths to verify:** `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/profile`, `/api/matches`, `/api/matches/:matchId`, `/api/matches/:matchId/scoreboard`, `/api/matches/:matchId/balls`, `/api/matches/:matchId/latest`, `/api/matches/:matchId/cycles`, `/api/matches/:matchId/predictions`, `/api/predictions/me`, `/api/leaderboard`, `/api/matches/:matchId/chat`, `/api/ai/status`, `/api/matches/:matchId/ask`, `/api/ai/ask`, `/api/health`.
+> - **Socket.IO event names to verify:** `match:join`, `match:sync`, `match:leave`, `match:snapshot`, `ball:new`, `ball:missed`, `ball:ai_commentary`, `match:completed`, `chat:new`, `prediction:updated`, `leaderboard:updated`, `match:error`.
+> - **AI tool/function names:** This project uses direct server-side Gemini calls (`generateBallCommentary`, `askTheMatch`, `moderateChatMessage`) rather than registered function-calling tool names. Verify whether the official brief mandates specific tool names.
 
 ### Health
 - `GET /api/health` (alias: `GET /healthz`) — Checks DB connectivity, simulator status, and AI configuration.
@@ -223,44 +253,70 @@ npm run test:unit
 npm test
 ```
 
-See the actual test execution log recorded after running tests in the final walkthrough summary.
+**Recorded verification results:**
+- `npm run test:unit`: **16 passed, 0 failed** (cricket engine rules, Zod validation, sanitization, Gemini missing-key / mock / cache / moderation).
+- `npm test` (with real temporary PostgreSQL 17): **20 passed, 0 failed, 0 skipped** (includes DB seeding, `/api/health`, auth, predictions, chat persistence + moderation block, multi-client Socket.IO broadcast, and disconnect missed-ball recovery).
+- Startup without `GEMINI_API_KEY`: Verified server starts cleanly with `geminiConfigured: false` and explicit `AI_NOT_CONFIGURED` (`503`) fallback.
 
 ---
 
 ## Deploying to Render
 
-1. Push this folder to a **GitHub** repository (make sure `.env` is NOT committed — `.gitignore` blocks it).
-2. Log in to **Render** (https://render.com) → **New +** → **Blueprint** and connect your GitHub repository.
-   - `render.yaml` automatically creates:
-     - **Web Service:** `krikbuzz-live` (runs `npm install` and `npm start`, health check `/api/health`)
-     - **PostgreSQL Database:** `krikbuzz-db` (automatically linked to `DATABASE_URL`)
-3. In the Render dashboard for `krikbuzz-live` → **Environment**, add your secret:
-   - `GEMINI_API_KEY` = your key from Google AI Studio
-   - (Optional) `GEMINI_MODEL` = `gemini-4-hydrogen` (already defaulted)
-4. Click **Apply** / **Deploy**. Once live, open the public Render URL — the database initializes itself and the `demo` simulator starts automatically with no manual intervention or laptop needed!
+### Option A — Web Service with Neon PostgreSQL (Recommended if using Neon)
+1. Push this repository to GitHub (`.gitignore` excludes `.env`, `.env.*` except `.env.example`, and `node_modules/`).
+2. Log in to **Render** (https://render.com) → **New +** → **Web Service** → connect your GitHub repo.
+3. Configure:
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/api/health`
+4. In **Environment Variables**, set:
+   - `NODE_ENV` = `production`
+   - `DATABASE_URL` = your Neon PostgreSQL connection string (`postgresql://...?sslmode=require`)
+   - `JWT_SECRET` = a strong random string (32+ chars)
+   - `GEMINI_API_KEY` = optional (add later anytime to enable Gemini AI features)
+5. Click **Create Web Service**. Once live, the schema initializes automatically and match `demo` starts simulating every 2 seconds with no laptop required.
+
+### Option B — Render Blueprint (Creates a Managed Render PostgreSQL DB)
+1. In **Render**, choose **New +** → **Blueprint** and connect your GitHub repository.
+2. `render.yaml` provisions both `krikbuzz-live` and `krikbuzz-db` (auto-wired to `DATABASE_URL` and auto-generated `JWT_SECRET`).
+3. Add `GEMINI_API_KEY` (optional) in the service's **Environment** tab and deploy.
 
 > **Note on Render Free Tier:** Free web services spin down after inactivity. If the competition requires zero cold-start sleep during judging, upgrade the web service to a paid always-on instance or ping `/api/health` on an external uptime monitor.
 
 ---
 
+## AI Usage
+
+Krikbuzz Live uses **Google Gemini (`@google/genai`, default model `gemini-4-hydrogen`)** strictly server-side for three features:
+1. **Per-ball AI commentary** (badged `GEMINI AI`, separated from simulator events)
+2. **Ask the Match** assistant grounded in live scoreboard state and recent persisted deliveries
+3. **Fan chat moderation** (layered after fast local profanity/spam/link guardrails)
+
+`GEMINI_API_KEY` is **optional** — if unset, the app explicitly displays an unconfigured status (`503 AI_NOT_CONFIGURED`) and never fakes AI responses, while the simulator and all non-AI features continue running normally. AI coding assistance in Antigravity was also used during development, architecture, testing, and documentation.
+
+For full details on prompts, privacy/redaction, rate limits, timeouts, caching, and the development log, see **[AI_USAGE.md](AI_USAGE.md)**.
+
+---
+
 ## Feature Implementation Status
 
-### Fully Implemented
+### Fully Implemented & Tested Locally
 - Modular Node.js + Express + Socket.IO backend serving static frontend
 - Pure cricket simulation engine (dots, 1/2/3/4/6, WD, NB, wickets, overs, strike rotation, innings transitions, continuous looping)
 - Singleton auto-starting simulator (2s interval, persist-before-broadcast, restart resumption)
-- PostgreSQL schema, indexes, foreign keys, unique constraints, idempotent init & demo seed
+- PostgreSQL schema, indexes, foreign keys, unique constraints, idempotent init & demo seed (Neon SSL auto-detection included)
 - Socket.IO real-time broadcasting, multi-client support, reconnect & missed-ball recovery via `lastSeq`
 - Auth (register, login, bcrypt, JWT, protected routes, profile updates, guest viewing mode)
 - Predictions (unique per cycle, stats breakdown, automatic scoring on match completion, leaderboard)
-- Fan chat (persisted, broadcasted, length-limited, anti-spam cooldown, local + AI moderation)
-- Gemini AI integration via official `@google/genai` SDK (ball commentary, Ask the Match, moderation, caching, timeouts, explicit missing-key handling)
+- Fan chat (persisted, broadcasted, length-limited, anti-spam cooldown, local + optional AI moderation)
+- Gemini AI integration via official `@google/genai` SDK (ball commentary, Ask the Match, moderation, caching, timeouts, explicit missing-key fallback)
 - Mobile-first responsive dark UI (all 9 required sections/pages)
 - Render deployment config (`render.yaml`, `/api/health`, graceful `SIGTERM` shutdown)
-- Automated unit & integration test suites
+- Automated unit (`16/16`) & PostgreSQL/Socket.IO integration (`20/20`) tests
+- GitHub repository initialized and pushed (`main`) with `.env` excluded
 
-### Requires External Credentials / Environment to Exercise Live
-- **Live PostgreSQL Server:** Local PostgreSQL 17 service was not responding on `localhost:5432` during initial sandbox setup; supply a running PostgreSQL URL (`DATABASE_URL`) to run integration tests and launch the live database-backed server.
-- **Live Gemini API Responses:** Require a valid `GEMINI_API_KEY` set in `.env` (local) or Render Environment Variables (production).
-- **Render Public Deployment:** Requires pushing to GitHub and deploying through your Render account.
-- **Competition Brief Exact Naming Check:** No competition specification document was inside the workspace folder, so confirm endpoint/tool names against your official competition prompt if any exact names were specified.
+### Pending External Setup / Final Verification
+- **Live Neon Database Connection Test:** Requires placing your real Neon `DATABASE_URL` into local `.env` (and Render Environment Variables).
+- **Live Gemini API Verification:** Optional; tested with mocks and missing-key fallback until a real `GEMINI_API_KEY` is set.
+- **Render Public Deployment:** Requires creating the Web Service on Render connected to GitHub and confirming the live public URL responds on `/api/health`.
+- **Official Round 2 Brief Compliance Check:** Verify exact REST paths, Socket.IO events, and any required AI tool names listed above against the official India AI Open Round 2 brief.

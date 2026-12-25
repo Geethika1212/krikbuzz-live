@@ -76,6 +76,16 @@ erDiagram
     jsonb state_json
     jsonb last_result
   }
+  match_cycles {
+    int id PK
+    varchar match_id FK
+    int cycle
+    varchar team_a_score
+    varchar team_b_score
+    varchar winner
+    text result_text
+    int total_runs
+  }
   innings {
     int id PK
     varchar match_id FK
